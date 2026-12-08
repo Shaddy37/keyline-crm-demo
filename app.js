@@ -1,8 +1,8 @@
-/* Keyline: realtor CRM demo. Plain JS, no build step. Data lives in this browser only. */
+/* Mr Real Estate 416: realtor CRM demo. Plain JS, no build step. Data lives in this browser only. */
 (() => {
   'use strict';
 
-  const KEY = 'keyline-demo-v2';
+  const KEY = 'keyline-demo-v3';
   const AGENT = 'Turgay';
   const MIN = 6e4, HR = 36e5, DAY = 864e5;
   const $ = (s, r = document) => r.querySelector(s);
@@ -31,6 +31,7 @@
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><path d="M16 3.128a4 4 0 0 1 0 7.744"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/>',
     cols: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>',
     cal: '<path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/>',
+    chart: '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
     audio: '<path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>',
     flame: '<path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"/>',
     msg: '<path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/>',
@@ -48,6 +49,7 @@
     landing: { label: 'Landing pages', icon: 'landing', status: '3 pages live', camps: ['Call back in 5 minutes', 'Pre-construction VIP list', "Seller's guide download"] }
   };
   const SK = Object.keys(SOURCES);
+  const SPEND0 = { 'Free home valuation': 900, 'First-time buyer guide': 650, 'Liberty Village condo launch': 1200, 'Contact form': 0, 'Home valuation page': 0, 'Listing inquiry: 88 Queens Quay W': 0, 'Yard sign: 18 Elm Ridge Dr': 40, 'Open house flyer: Leslieville': 120, 'Postcard mailer: Etobicoke': 850, 'Call back in 5 minutes': 400, 'Pre-construction VIP list': 500, "Seller's guide download": 300 };
   const STAGES = [['new', 'New'], ['contacted', 'Contacted'], ['appointment', 'Booked'], ['showing', 'Showing'], ['offer', 'Offer'], ['closed', 'Closed']];
   const STAGE = Object.fromEntries(STAGES);
   const sIdx = k => STAGES.findIndex(s => s[0] === k);
@@ -116,14 +118,14 @@
         calls.push({ id: 'c' + calls.length, leadId: l.id, at: t, outcome, duration: outcome === 'Connected' ? 70 + Math.floor(r() * 480) : outcome === 'Voicemail' ? 22 + Math.floor(r() * 18) : 0, note: outcome === 'Connected' ? pick(NOTES) : '' });
         t = awake(t + (5 + r() * 44) * HR, false);
       }
-      const s = r();
-      l.stage = s < 0.34 ? 'contacted' : s < 0.56 ? 'appointment' : s < 0.72 ? 'showing' : s < 0.85 ? 'offer' : 'closed';
+      const s = firstCall - createdAt < 5 * MIN ? r() : r() * 0.6;
+      l.stage = s < 0.5 ? 'contacted' : s < 0.68 ? 'appointment' : s < 0.83 ? 'showing' : s < 0.93 ? 'offer' : 'closed';
       if (l.stage === 'appointment') {
         l.appt = { at: futureHour(t0 + (0.3 + r() * 5) * DAY), show: 'upcoming' };
       } else if (l.stage !== 'contacted') {
         l.appt = { at: pastHour(Math.max(firstCall + HR, Math.min(firstCall + (1 + r() * 3) * DAY, t0 - 2 * HR))), show: 'showed' };
         l.rating = 2 + Math.floor(r() * 4);
-      } else if (r() < 0.5) {
+      } else if (r() < 0.2) {
         l.appt = { at: pastHour(Math.min(firstCall + DAY, t0 - 3 * HR)), show: r() < 0.7 ? 'noshow' : 'cancelled' };
       }
       if (l.stage !== 'closed') {
@@ -132,6 +134,21 @@
       }
       if (r() < 0.4) l.log.push({ at: Math.min(t0 - HR, firstCall + 2 * HR), kind: 'note', text: pick(NOTES) });
     }
+    const refillBooked = n => {
+      const pool = leads.filter(l => l.stage === 'contacted').sort((a, b) => b.createdAt - a.createdAt);
+      while (leads.filter(l => l.stage === 'appointment').length < n && pool.length) { const l = pool.shift(); l.stage = 'appointment'; l.appt = { at: futureHour(t0 + (0.4 + r() * 4) * DAY), show: 'upcoming' }; }
+    };
+    refillBooked(5);
+    [['closed', 2], ['offer', 2], ['showing', 3]].forEach(([k, n]) => {
+      const pool = leads.filter(l => l.firstCallAt && sIdx(l.stage) >= 2 && sIdx(l.stage) < sIdx(k)).sort((a, b) => a.createdAt - b.createdAt);
+      while (leads.filter(l => l.stage === k).length < n && pool.length) {
+        const l = pool.shift();
+        l.stage = k;
+        if (!l.appt || l.appt.show !== 'showed') { l.appt = { at: pastHour(Math.max(l.firstCallAt + HR, Math.min(l.firstCallAt + 2 * DAY, t0 - 2 * HR))), show: 'showed' }; l.rating = l.rating || 4; }
+        if (k === 'closed') l.followUp = null;
+      }
+    });
+    refillBooked(4);
     return { leads, calls, seededAt: t0 };
   }
   function awake(t, cap = true) { const d = new Date(t), h = d.getHours(); if (h < 8) d.setHours(8 + (h % 4)); else if (h > 20) d.setHours(17 + (h % 4)); return cap ? Math.min(+d, now() - 3 * HR) : +d; }
@@ -141,13 +158,15 @@
     let d = null;
     try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) { d = null; }
     if (!d || !Array.isArray(d.leads) || now() - d.seededAt > 8 * HR) d = seed();
+    if (!d.spend) d.spend = Object.assign({}, SPEND0);
+    if (typeof d.rate !== 'number') d.rate = 2.5;
     return d;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* private mode */ } }
 
   let db = load();
   save();
-  const ui = { view: 'leads', rendered: '', q: '', src: 'all', stage: 'all', appt: 'all', openId: null, call: null, queue: null };
+  const ui = { view: 'leads', rendered: '', q: '', src: 'all', stage: 'all', appt: 'all', fsrc: 'all', openId: null, call: null, queue: null };
 
   const byId = id => db.leads.find(l => l.id === id);
   const callsFor = id => db.calls.filter(c => c.leadId === id).sort((a, b) => b.at - a.at);
@@ -183,11 +202,11 @@
   const sparkBars = id => { let h = 0; for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0; const r = rng(h); return Array.from({ length: 30 }, () => `<i style="--h:${Math.round(20 + r() * 80)}%"></i>`).join(''); };
 
   /* ---------- shell ---------- */
-  const VIEWS = { leads: ['Leads', 'users'], pipeline: ['Pipeline', 'cols'], appointments: ['Appointments', 'cal'], calls: ['Calls', 'audio'], sources: ['Sources', 'meta'] };
+  const VIEWS = { leads: ['Leads', 'users'], pipeline: ['Pipeline', 'cols'], appointments: ['Appointments', 'cal'], calls: ['Calls', 'audio'], reports: ['Reports', 'chart'], sources: ['Sources', 'meta'] };
   function shell(inner) {
     const w = waiting().length;
     return `<header class="top">
-      <a class="brand" href="#/leads">${logo()}<span>Keyline</span></a>
+      <a class="brand" href="#/leads" aria-label="Mr Real Estate 416">${logo()}<span class="brand-n">Mr Real Estate<b>416</b></span></a>
       <nav class="nav" aria-label="Main">${Object.keys(VIEWS).map(k => `<a href="#/${k}" class="${ui.view === k ? 'on' : ''}">${icon(VIEWS[k][1])}<span>${VIEWS[k][0]}</span>${k === 'leads' && w ? `<b class="badge">${w}</b>` : ''}</a>`).join('')}</nav>
       <div class="top-r">
         <span class="lv"><i></i>Meta Ads live</span>
@@ -247,7 +266,7 @@
         <div class="stat mix"><span class="stat-l">Where leads came from, last 30 days</span>${sourceMix()}</div>
       </div>
       <div class="toolbar">
-        <label class="search">${icon('search')}<input data-in="q" placeholder="Search name, phone, email or area" value="${esc(ui.q)}" aria-label="Search leads"></label>
+        <label class="search">${icon('search')}<input data-in="q" data-fk="q" placeholder="Search name, phone, email or area" value="${esc(ui.q)}" aria-label="Search leads"></label>
         <div class="chips">${chip('all', 'All', L.length)}${SK.map(k => chip(k, SOURCES[k].label, L.filter(l => l.source === k).length)).join('')}</div>
         <select class="select" data-ch="stagefilter" aria-label="Filter by stage"><option value="all">All stages</option>${STAGES.map(([k, v]) => `<option value="${k}" ${ui.stage === k ? 'selected' : ''}>${v}</option>`).join('')}</select>
       </div>
@@ -370,7 +389,7 @@
         </article>`;
       }).join('')}</div>
       <div class="how"><div><h3>How it plugs in for real</h3><ul>
-        <li><b>Meta Ads</b> sends every lead form fill to Keyline the second it's submitted.</li>
+        <li><b>Meta Ads</b> sends every lead form fill to your CRM the second it's submitted.</li>
         <li><b>Website and landing page forms</b> post straight into the same inbox.</li>
         <li><b>Every QR code</b> gets its own tracked link, so you know which sign or flyer worked.</li>
         <li><b>Calls</b> go out from the browser, get recorded and log themselves.</li>
@@ -384,7 +403,7 @@
     ui.rendered = 'form';
     const opt = (a, f = v => v) => a.map(v => `<option value="${esc(v)}">${esc(f(v))}</option>`).join('');
     app.innerHTML = `<div class="lp">
-      <header class="lp-top">${logo()}<span>${AGENT} K. · Toronto Realtor</span></header>
+      <header class="lp-top">${logo()}<span class="lp-brand">Mr Real Estate<b>416</b></span><span class="lp-who">${AGENT} K. · Toronto Realtor</span></header>
       <div class="lp-wrap">
         <div class="lp-copy">
           <p class="lp-k">Toronto and the GTA</p>
@@ -410,7 +429,7 @@
       const l = makeLead({ name: String(f.get('name')).trim() || 'New lead', phone: String(f.get('phone')).trim(), email: String(f.get('email') || '').trim(), type: f.get('type'), area: f.get('area'), budget: +f.get('budget'), timeline: f.get('timeline'), source: 'landing', campaign: 'Call back in 5 minutes' });
       db.leads.unshift(l);
       save();
-      e.target.outerHTML = `<div class="lp-form lp-done"><span class="tick">${icon('check')}</span><h2>Got it, ${esc(firstName(l.name))}.</h2><p>Expect a call in the next few minutes.</p><p class="lp-fine">Demo tip: switch back to the Keyline tab. This lead is already in the inbox with its speed-to-lead timer running.</p><button class="btn" data-act="formagain">Send another</button></div>`;
+      e.target.outerHTML = `<div class="lp-form lp-done"><span class="tick">${icon('check')}</span><h2>Got it, ${esc(firstName(l.name))}.</h2><p>Expect a call in the next few minutes.</p><p class="lp-fine">Demo tip: switch back to your CRM tab. This lead is already in the inbox with its speed-to-lead timer running.</p><button class="btn" data-act="formagain">Send another</button></div>`;
     });
   }
 
@@ -593,10 +612,117 @@
     setTimeout(go, 9000);
   }
 
+  /* ---------- reports: is the ad money working? ---------- */
+  const cash = n => n >= 1e6 ? `$${Math.round(n / 1e5) / 10}M` : n >= 1e4 ? `$${Math.round(n / 100) / 10}k` : `$${Math.round(n).toLocaleString('en-US')}`;
+  const times = x => x >= 10 ? `${Math.round(x)}x` : `${Math.round(x * 10) / 10}x`;
+  const comm = l => l.budget * 1000 * (db.rate || 0) / 100;
+  const recent = () => db.leads.filter(l => l.createdAt >= now() - 30 * DAY);
+  function funnelOf(ls) {
+    return [
+      ['Leads', ls.length],
+      ['Called', ls.filter(l => l.firstCallAt).length],
+      ['Booked', ls.filter(l => l.appt || sIdx(l.stage) >= sIdx('appointment')).length],
+      ['Showed', ls.filter(l => (l.appt && l.appt.show === 'showed') || sIdx(l.stage) >= sIdx('showing')).length],
+      ['Closed', ls.filter(l => l.stage === 'closed').length],
+    ];
+  }
+  const pct = (f, i) => i ? (f[i - 1][1] ? `${Math.round(f[i][1] / f[i - 1][1] * 100)}%` : '0%') : '';
+  const barW = (f, i) => `${f[i][1] ? Math.max(3, f[i][1] / Math.max(1, f[0][1]) * 100) : 0}%`;
+  function funnelRows(f) {
+    return f.map((row, i) => `<div class="fr" style="--i:${i}"><span class="fr-l">${row[0]}</span><span class="fr-b"><i style="width:${barW(f, i)}"></i></span><b class="fr-n num">${row[1]}</b><small class="fr-p num">${pct(f, i)}</small></div>`).join('');
+  }
+  function paintFunnel() {
+    const f = funnelOf(recent().filter(l => ui.fsrc === 'all' || l.source === ui.fsrc));
+    $$('#funnel .fr').forEach((row, i) => {
+      row.querySelector('.fr-b i').style.width = barW(f, i);
+      row.querySelector('.fr-n').textContent = f[i][1];
+      row.querySelector('.fr-p').textContent = pct(f, i);
+    });
+    $$('[data-act="fsrc"]').forEach(b => b.classList.toggle('on', b.dataset.src === ui.fsrc));
+  }
+  function campStats() {
+    const ls30 = recent();
+    return SK.flatMap(k => SOURCES[k].camps.map(c => {
+      const ls = ls30.filter(l => l.source === k && l.campaign === c);
+      const f = funnelOf(ls);
+      return { c, k, spend: Math.max(0, +db.spend[c] || 0), leads: ls.length, booked: f[2][1], closed: f[4][1], won: ls.filter(l => l.stage === 'closed').reduce((s, l) => s + comm(l), 0) };
+    }));
+  }
+  function retTag(r) {
+    if (!r.spend) return '<span class="ret free">Free</span>';
+    if (!r.won) return '<span class="ret none">No closings yet</span>';
+    return `<span class="ret up num">${r.won / r.spend >= 100 ? '100x+' : times(r.won / r.spend)}</span>`;
+  }
+  function viewReports() {
+    const rows = campStats();
+    const paid = rows.filter(r => r.spend > 0);
+    const T = rows.reduce((a, r) => ({ spend: a.spend + r.spend, leads: a.leads + r.leads, booked: a.booked + r.booked, closed: a.closed + r.closed, won: a.won + r.won }), { spend: 0, leads: 0, booked: 0, closed: 0, won: 0 });
+    const paidWon = paid.reduce((s, r) => s + r.won, 0);
+    const pipe = recent().filter(l => l.stage === 'showing' || l.stage === 'offer').reduce((s, l) => s + comm(l), 0);
+    const top = paid.filter(r => r.won).sort((a, b) => b.won / b.spend - a.won / a.spend)[0];
+    const cheap = paid.filter(r => r.booked).sort((a, b) => a.spend / a.booked - b.spend / b.booked)[0];
+    const leak = paid.filter(r => !r.booked).sort((a, b) => b.spend - a.spend)[0];
+    const says = [
+      top ? `<li class="good"><b>${esc(top.c)}</b> is your best money. It turned ${cash(top.spend)} into ${cash(top.won)} in commission.</li>` : '',
+      cheap && (!top || cheap.c !== top.c) ? `<li class="good">Your cheapest showings come from <b>${esc(cheap.c)}</b>, at ${cash(cheap.spend / cheap.booked)} per booking.</li>` : '',
+      leak ? `<li class="bad"><b>${esc(leak.c)}</b> spent ${cash(leak.spend)} this month with no bookings yet. Fix the ad or move that money.</li>` : '',
+      pipe ? `<li><b>${cash(pipe)}</b> in commission is sitting in Showing and Offer right now. Those are your follow-ups this week.</li>` : '',
+    ].join('');
+    const f = funnelOf(recent().filter(l => ui.fsrc === 'all' || l.source === ui.fsrc));
+    const called = recent().filter(l => l.firstCallAt);
+    const fast = called.filter(l => l.firstCallAt - l.createdAt < 5 * MIN), slow = called.filter(l => l.firstCallAt - l.createdAt >= 5 * MIN);
+    const bookRate = ls => ls.length ? Math.round(ls.filter(l => l.appt || sIdx(l.stage) >= sIdx('appointment')).length / ls.length * 100) : 0;
+    const bf = bookRate(fast), bs = bookRate(slow);
+    return `<section class="page">
+      <div class="hello"><div><h1>Is your ad money working?</h1><p>Last 30 days, every source. Type in what you really spend and every number updates.</p></div></div>
+      <div class="stats">
+        ${stat('Spent, 30 days', cash(T.spend))}
+        ${stat('Cost per lead', T.leads && T.spend ? cash(T.spend / T.leads) : 'None yet')}
+        ${stat('Cost per booked showing', T.booked && T.spend ? cash(T.spend / T.booked) : 'None yet')}
+        ${stat('Commission closed (est.)', cash(T.won), T.won ? 'ok' : '')}
+        ${stat('Return on ad spend', T.spend && paidWon ? times(paidWon / T.spend) : 'None yet', paidWon ? 'ok' : '')}
+      </div>
+      <div class="rep">
+        <div class="rep-card">
+          <div class="rep-h"><h3>From first click to closing</h3>
+            <div class="chips">${['all'].concat(SK).map(k => `<button class="chip ${ui.fsrc === k ? 'on' : ''}" data-act="fsrc" data-src="${k}">${k === 'all' ? 'All' : `<i class="dot s-${k}"></i>${SOURCES[k].label}`}</button>`).join('')}</div></div>
+          <div class="funnel" id="funnel">${funnelRows(f)}</div>
+          <div class="speedcmp">
+            <div><small>Called in under 5 minutes</small><b class="num">${bf}%</b><span>booked a showing</span></div>
+            <div><small>Called after 5 minutes</small><b class="num slow">${bs}%</b><span>booked a showing</span></div>
+            <p>${fast.length && slow.length && bs && bf > bs ? `Fast calls book <b>${Math.round(bf / bs * 10) / 10}x</b> more showings. That's why every new lead has a timer on it.` : 'Every new lead gets a timer, because the first agent to call usually wins.'}</p>
+          </div>
+        </div>
+        <aside class="rep-card says">
+          <h3>What the numbers say</h3>
+          <ul>${says || '<li>Not enough data yet. Give it a week of leads.</li>'}</ul>
+          <label class="rate"><span>Your commission</span><span class="rate-in"><input data-in="rate" data-fk="rate" inputmode="decimal" value="${db.rate}" aria-label="Commission percent">%</span></label>
+          <p class="fine">Commission is estimated from each lead's budget. Spend figures are demo values, so type in yours.</p>
+        </aside>
+      </div>
+      <h3 class="rep-t">Every campaign, side by side</h3>
+      <div class="table camp-table">
+        <div class="tr th"><span>Campaign</span><span>Spend / month</span><span>Leads</span><span>Cost per lead</span><span>Booked</span><span>Cost per booking</span><span>Closed</span><span>Commission (est.)</span><span>Return</span></div>
+        ${rows.map((r, i) => `<div class="tr cr${top && r.c === top.c ? ' best' : ''}">
+          <span class="c-camp">${srcTag(r.k)}<b>${esc(r.c)}</b>${top && r.c === top.c ? '<span class="best-t">Best return</span>' : ''}</span>
+          <span class="c-spend"><label class="money">$<input data-in="spend" data-camp="${esc(r.c)}" data-fk="sp${i}" inputmode="numeric" value="${r.spend}" aria-label="Monthly spend for ${esc(r.c)}"></label></span>
+          <span class="num" data-l="Leads">${r.leads}</span>
+          <span class="num" data-l="Cost per lead">${r.spend ? (r.leads ? cash(r.spend / r.leads) : 'No leads') : 'Free'}</span>
+          <span class="num" data-l="Booked">${r.booked}</span>
+          <span class="num" data-l="Cost per booking">${r.spend ? (r.booked ? cash(r.spend / r.booked) : '<span class="warn-t">No bookings</span>') : 'Free'}</span>
+          <span class="num" data-l="Closed">${r.closed}</span>
+          <span class="num" data-l="Commission">${cash(r.won)}</span>
+          <span class="c-ret">${retTag(r)}</span>
+        </div>`).join('')}
+        <div class="tr tf"><span><b>Total</b></span><span class="num"><b>${cash(T.spend)}</b></span><span class="num">${T.leads}</span><span class="num">${T.leads && T.spend ? cash(T.spend / T.leads) : ''}</span><span class="num">${T.booked}</span><span class="num">${T.booked && T.spend ? cash(T.spend / T.booked) : ''}</span><span class="num">${T.closed}</span><span class="num"><b>${cash(T.won)}</b></span><span>${T.spend && paidWon ? `<span class="ret up num">${times(paidWon / T.spend)}</span>` : ''}</span></div>
+      </div>
+    </section>`;
+  }
+
   /* ---------- render ---------- */
   const app = $('#app');
   document.body.insertAdjacentHTML('beforeend', '<div id="drawer"><div class="scrim" data-act="close"></div><aside class="drawer-p" role="dialog" aria-modal="true" aria-label="Lead details"></aside></div><div id="dialer" aria-live="polite"></div><div id="toasts" aria-live="polite"></div>');
-  const RENDER = { leads: viewLeads, pipeline: viewPipeline, appointments: viewAppts, calls: viewCalls, sources: viewSources };
+  const RENDER = { leads: viewLeads, pipeline: viewPipeline, appointments: viewAppts, calls: viewCalls, reports: viewReports, sources: viewSources };
   function render() {
     const route = (location.hash.replace(/^#[/]?/, '') || 'leads').split('?')[0];
     if (route === 'form') { renderForm(); return; }
@@ -604,11 +730,12 @@
     ui.view = RENDER[route] ? route : 'leads';
     const same = ui.rendered === ui.view;
     const y = window.scrollY;
-    const qFocus = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.in === 'q';
+    const ae = document.activeElement, fk = ae && ae.dataset ? ae.dataset.fk : '';
+    const fv = fk ? ae.value : '', fs = fk ? ae.selectionStart : 0;
     app.innerHTML = shell(RENDER[ui.view]());
     app.classList.toggle('quiet', same);
     if (same) window.scrollTo(0, y);
-    if (qFocus) { const i = $('[data-in="q"]'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    if (fk) { const el = $(`[data-fk="${fk}"]`); if (el) { el.focus(); el.value = fv; try { el.setSelectionRange(fs, fs); } catch (err) { /* not a text field */ } } }
     ui.rendered = ui.view;
     renderDrawer();
   }
@@ -669,6 +796,7 @@
       }
     },
     reset: () => { if (!window.confirm('Reset the demo data? This clears anything you added.')) return; localStorage.removeItem(KEY); db = load(); save(); ui.openId = null; ui.rendered = ''; render(); toast('Demo data reset'); },
+    fsrc: t => { ui.fsrc = t.dataset.src; paintFunnel(); },
     clearfilters: () => { ui.q = ''; ui.src = 'all'; ui.stage = 'all'; render(); },
     formagain: () => renderForm()
   };
@@ -684,7 +812,10 @@
     if (toastEl) { toastEl.classList.add('out'); setTimeout(() => toastEl.remove(), 350); }
   });
   document.addEventListener('input', e => {
-    if (e.target.dataset && e.target.dataset.in === 'q') { ui.q = e.target.value; const rows = $('#rows'); if (rows) { rows.innerHTML = leadRows(); app.classList.add('quiet'); } }
+    const din = e.target.dataset && e.target.dataset.in;
+    if (din === 'spend') { db.spend[e.target.dataset.camp] = Math.min(999999, parseInt(e.target.value.replace(/[^0-9]/g, ''), 10) || 0); save(); render(); return; }
+    if (din === 'rate') { const v = parseFloat(e.target.value); if (!isNaN(v) && v >= 0 && v <= 10) { db.rate = v; save(); render(); } return; }
+    if (din === 'q') { ui.q = e.target.value; const rows = $('#rows'); if (rows) { rows.innerHTML = leadRows(); app.classList.add('quiet'); } }
   });
   document.addEventListener('change', e => {
     const t = e.target, ch = t.dataset && t.dataset.ch;
